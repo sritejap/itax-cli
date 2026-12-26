@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Personal config, notes & statements (never commit!)
+ftax.json
+RESUME_NOTES.md
+*.local.md
+.env
+itr_docs*/
+statements/
+*.pdf
+*.xlsx
+*.xlsm
+*.zip
+
+# Generated outputs & caches
+itr_output/
+advance_tax_output/
+tax_output/
+ftax_output/
+ftax_advance_tax/
+ftax_itr_output/
+*.bak.json
+.cache/
