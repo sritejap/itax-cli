@@ -347,8 +347,8 @@ class TestParsersAndReaders(unittest.TestCase):
                 },
             )
 
-            # Also simulate an existing ftax_output directory inside root (must be skipped!)
-            prev_out = root / "ftax_output"
+            # Also simulate an existing itax_output directory inside root (must be skipped!)
+            prev_out = root / "itax_output"
             prev_out.mkdir()
             (prev_out / "advance_tax_summary.json").write_text("{}", encoding="utf-8")
             (prev_out / "dividends_ttbr.csv").write_text("Pay Date,Ticker\n2026-09-10,MSFT\n", encoding="utf-8")

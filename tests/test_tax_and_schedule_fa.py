@@ -190,8 +190,8 @@ class TestTaxAndScheduleFA(unittest.TestCase):
             self.assertIn("DividendInc", patched_obj["ITR"]["ITR2"]["ScheduleOS"])
             self.assertIn("ScheduleTR", patched_obj["ITR"]["ITR2"])
 
-            # Run actual ./ftax CLI end-to-end: Mode 1 (advance-tax) + Mode 2 (itr) + legacy process
-            cli_bin = Path(__file__).resolve().parents[1] / "ftax"
+            # Run actual ./itax CLI end-to-end: Mode 1 (advance-tax) + Mode 2 (itr)
+            cli_bin = Path(__file__).resolve().parents[1] / "itax"
 
             adv_out = tmp_path / "adv_out"
             proc_adv = subprocess.run(
@@ -470,8 +470,8 @@ class TestTaxAndScheduleFA(unittest.TestCase):
                 "Dividends,Data,USD,2026-05-15,AAPL(US0378331005) Cash Dividend,100.00\n",
                 encoding="utf-8",
             )
-            cli_bin = Path(__file__).resolve().parents[1] / "ftax"
-            cfg_path = tmp_path / "ftax.json"
+            cli_bin = Path(__file__).resolve().parents[1] / "itax"
+            cfg_path = tmp_path / "itax.json"
 
             p_init = subprocess.run(
                 [str(cli_bin), "init", str(ibkr_csv), "--path", str(cfg_path), "--fy", "2026-27", "--slab", "30", "--surcharge", "15", "--advance-paid", "1234"],

@@ -1,9 +1,9 @@
-# Canonical `ftax` CSV Format
+# Canonical `itax` CSV Format
 
-`ftax` is **CSV-first**: it does **not** scrape PDFs directly.
-If a broker only gives you a PDF (or has an unsupported export layout), convert it into this single CSV format (manually or with AI), then pass the `.csv` directly to `ftax itr` or `ftax advance-tax`.
+`itax` is **CSV-first**: it does **not** scrape PDFs directly.
+If a broker only gives you a PDF (or has an unsupported export layout), convert it into this single CSV format (manually or with AI), then pass the `.csv` directly to `itax itr` or `itax advance-tax`.
 
-Starter sample template: [`docs/templates/ftax_template.csv`](templates/ftax_template.csv) (synthetic example rows covering every event type).
+Starter sample template: [`docs/templates/itax_template.csv`](templates/itax_template.csv) (synthetic example rows covering every event type).
 
 ## Columns
 
@@ -55,7 +55,7 @@ CASH,2026-12-31,USD,0,0,250.50,0,0,USD,U0000001,IBKR,
 
 Before pasting a statement into any cloud AI, redact your name, PAN, and real account number (replace with a placeholder like `ACCT_1`).
 
-> Convert this foreign broker statement into the canonical `ftax` CSV format with header:
+> Convert this broker statement into the canonical `itax` CSV format with header:
 > `type,date,ticker,quantity,price,gross_amount,fees,withholding_tax,currency,account_id,broker,lot_id,split_ratio,stc_hint,close_price,as_of_date,description`
 >
 > Rules:

@@ -13,6 +13,7 @@ venv/
 
 # Personal config, notes & statements (never commit!)
 ftax.json
+itax.json
 RESUME_NOTES.md
 *.local.md
 .env
@@ -30,5 +31,8 @@ tax_output/
 ftax_output/
 ftax_advance_tax/
 ftax_itr_output/
+itax_output/
+itax_advance_tax/
+itax_itr_output/
 *.bak.json
 .cache/

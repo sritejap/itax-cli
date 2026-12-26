@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 
-DEFAULT_CACHE_DIR = Path.home() / ".cache" / "foreign-tax-cli"
+DEFAULT_CACHE_DIR = Path.home() / ".cache" / "itax-cli"
 USER_SBI_SCRAPER_PATH = Path(__file__).resolve().parents[2] / "sbi_forex_scraper.py"
 
 SAHILGUPTA_RAW_URL = (
@@ -269,7 +269,7 @@ class TTBRResolver:
             url = SAHILGUPTA_RAW_URL.format(currency=c)
             req = urllib.request.Request(
                 url,
-                headers={"User-Agent": "foreign-tax-cli/0.1 (+local-tax-tool)"},
+                headers={"User-Agent": "itax-cli/0.1 (+local-tax-tool)"},
             )
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as resp:

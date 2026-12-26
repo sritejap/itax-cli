@@ -214,7 +214,7 @@ def _write_itr_checklist_md(
     else:
         lines.append(
             "7. **Optional JSON Patch:** Download your pre-filled ITR-2 JSON from `incometax.gov.in` and run:\n"
-            "   `./ftax patch-itr ITR2_prefill.json --payload schedule_fa_payload.json --out ITR2_ready.json --patch-os`"
+            "   `./itax patch-itr ITR2_prefill.json --payload schedule_fa_payload.json --out ITR2_ready.json --patch-os`"
         )
 
     lines.extend(["", "## Generated Files"])
@@ -376,7 +376,7 @@ def _print_itr_summary(
 
 
 def _load_config(config_path: Optional[str] = None) -> Tuple[dict, Optional[Path]]:
-    """Load optional ftax.json config from --config, ./ftax.json, or ~/.config/ftax/config.json."""
+    """Load optional itax.json config from --config, ./itax.json, or ~/.config/itax/config.json."""
     candidates: List[Path] = []
     if config_path:
         p = Path(config_path).expanduser()
@@ -385,8 +385,8 @@ def _load_config(config_path: Optional[str] = None) -> Tuple[dict, Optional[Path
         candidates.append(p)
     else:
         candidates.extend([
-            Path.cwd() / "ftax.json",
-            Path.home() / ".config" / "ftax" / "config.json",
+            Path.cwd() / "itax.json",
+            Path.home() / ".config" / "itax" / "config.json",
         ])
     for c in candidates:
         if c.exists() and c.is_file():
@@ -397,7 +397,7 @@ def _load_config(config_path: Optional[str] = None) -> Tuple[dict, Optional[Path
 
 
 def _apply_config_defaults(args: argparse.Namespace) -> argparse.Namespace:
-    """Fill unset CLI arguments from optional ftax.json config (CLI flags always win)."""
+    """Fill unset CLI arguments from optional itax.json config (CLI flags always win)."""
     cfg, cfg_path = _load_config(getattr(args, "config", None))
     if not cfg:
         return args
@@ -446,7 +446,7 @@ def _apply_config_defaults(args: argparse.Namespace) -> argparse.Namespace:
 
 def _load_and_prepare(args: argparse.Namespace, out_dir: Path):
     if not args.files:
-        raise SystemExit("Error: provide statement file(s)/folder, or set \"files\" in ftax.json.")
+        raise SystemExit("Error: provide statement file(s)/folder, or set \"files\" in itax.json.")
     out_resolved = out_dir.resolve()
     bundles = [detect_and_parse(f, broker_hint=args.broker, skip_dirs={out_resolved}) for f in args.files]
     bundle = merge_bundles(bundles)
@@ -473,7 +473,7 @@ def _build_resolvers(args: argparse.Namespace, need_prices: bool = True):
 
 
 def cmd_init(args: argparse.Namespace) -> int:
-    """Create a readable starter ftax.json config file."""
+    """Create a readable starter itax.json config file."""
     target = Path(args.path).expanduser()
     if target.exists() and not args.force:
         print(f"Config already exists: {target} (pass --force to overwrite)")
@@ -494,8 +494,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     target.write_text(json.dumps(starter, indent=2) + "\n", encoding="utf-8")
     print(f"Created config -> {target}")
     print("Now run:")
-    print("  ./ftax advance-tax")
-    print("  ./ftax itr")
+    print("  ./itax advance-tax")
+    print("  ./itax itr")
     return 0
 
 
@@ -744,8 +744,8 @@ def cmd_patch_itr(args: argparse.Namespace) -> int:
 
 
 def _add_common_input_args(p: argparse.ArgumentParser, default_out_dir: str) -> None:
-    p.add_argument("files", nargs="*", help="Statement file(s), .zip, or folder (optional if set in ftax.json)")
-    p.add_argument("--config", default=None, help="Path to ftax.json config (auto-loads ./ftax.json if present)")
+    p.add_argument("files", nargs="*", help="Statement file(s), .zip, or folder (optional if set in itax.json)")
+    p.add_argument("--config", default=None, help="Path to itax.json config (auto-loads ./itax.json if present)")
     p.add_argument("--fy", default=None, help="Financial Year e.g. 2026-27 (default: current FY)")
     p.add_argument("--slab", dest="marginal_slab", type=float, default=30.0, help="Tax slab %% for dividends & STCG (default: 30)")
     p.add_argument("--surcharge", type=float, default=0.0, help="Surcharge %% e.g. 10 (50L-1Cr), 15 (1Cr-2Cr), 25 (>2Cr)")
@@ -800,21 +800,21 @@ def _detect_explicit_flags(argv: Optional[List[str]], parser: argparse.ArgumentP
 def build_parser() -> argparse.ArgumentParser:
     root_epilog = """examples:
   # 1. Generate foreign schedules (Schedule FA, FSI, TR, Form 67)
-  ftax itr ./statements --fy 2026-27 --slab 30 --surcharge 15 --tin YOUR_TIN --exclude-sell-to-cover
+  itax itr ./statements --fy 2026-27 --slab 30 --surcharge 15 --tin YOUR_TIN --exclude-sell-to-cover
 
   # 2. Compute advance tax owed (FY only)
-  ftax advance-tax ./statements --fy 2026-27 --slab 30 --surcharge 15 --advance-paid 30000 --exclude-sell-to-cover
+  itax advance-tax ./statements --fy 2026-27 --slab 30 --surcharge 15 --advance-paid 30000 --exclude-sell-to-cover
 
-  # 3. Optional: save defaults in ./ftax.json so you can run just `ftax itr` or `ftax advance-tax`
-  ftax init ./statements --fy 2026-27 --slab 30 --surcharge 15 --advance-paid 30000 --tin YOUR_TIN
+  # 3. Optional: save defaults in ./itax.json so you can run just `itax itr` or `itax advance-tax`
+  itax init ./statements --fy 2026-27 --slab 30 --surcharge 15 --advance-paid 30000 --tin YOUR_TIN
 
   # Helpers
-  ftax ttbr --sync
-  ftax patch-itr ITR2.json --payload ./itr_output/schedule_fa_payload.json --out ITR2_ready.json
+  itax ttbr --sync
+  itax patch-itr ITR2.json --payload ./itr_output/schedule_fa_payload.json --out ITR2_ready.json
 """
     parser = argparse.ArgumentParser(
-        prog="ftax",
-        description="Indian Foreign Tax CLI — Foreign Schedules (FA, FSI, TR, Form 67) & Advance Tax",
+        prog="itax",
+        description="Indian Tax CLI — Foreign Schedules (FA, FSI, TR, Form 67) & Advance Tax",
         epilog=root_epilog,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -824,7 +824,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_itr = sub.add_parser(
         "itr",
         help="Generate upload-ready Schedule FA (CY), Schedule FSI, Schedule TR, Form 67 & optional ITR-2 JSON patch",
-        epilog="example:\n  ftax itr ./statements --fy 2026-27 --slab 30 --surcharge 15 --tin YOUR_TIN --exclude-sell-to-cover\n",
+        epilog="example:\n  itax itr ./statements --fy 2026-27 --slab 30 --surcharge 15 --tin YOUR_TIN --exclude-sell-to-cover\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     _add_common_input_args(p_itr, "./itr_output")
@@ -835,7 +835,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_adv = sub.add_parser(
         "advance-tax",
         help="Compute FY advance tax owed (dividends, capital gains, Form 67 FTC, Sec 234C)",
-        epilog="example:\n  ftax advance-tax ./statements --fy 2026-27 --slab 30 --surcharge 15 --advance-paid 30000 --exclude-sell-to-cover\n",
+        epilog="example:\n  itax advance-tax ./statements --fy 2026-27 --slab 30 --surcharge 15 --advance-paid 30000 --exclude-sell-to-cover\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     _add_common_input_args(p_adv, "./advance_tax_output")
@@ -845,10 +845,10 @@ def build_parser() -> argparse.ArgumentParser:
     # init (config helper)
     p_init = sub.add_parser(
         "init",
-        help="Create ./ftax.json to save your default flags",
+        help="Create ./itax.json to save your default flags",
     )
     p_init.add_argument("files", nargs="?", default=None, help="Default statements folder or file")
-    p_init.add_argument("--path", default="ftax.json", help="Config file path (default: ./ftax.json)")
+    p_init.add_argument("--path", default="itax.json", help="Config file path (default: ./itax.json)")
     p_init.add_argument("--fy", default=None, help="Financial Year e.g. 2026-27")
     p_init.add_argument("--cy", type=int, default=None, help="Calendar Year for Schedule FA")
     p_init.add_argument("--slab", type=float, default=30.0, help="Tax slab %% (default: 30)")

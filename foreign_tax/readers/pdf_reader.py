@@ -168,7 +168,7 @@ def extract_pdf_text(path_str: str) -> str:
             tf.write(SWIFT_PDF_SCRIPT)
             tf.flush()
             proc = subprocess.run(
-                [swift_bin, "-module-cache-path", "/tmp/ftax_swift_modcache", tf.name, str(path)],
+                [swift_bin, "-module-cache-path", "/tmp/itax_swift_modcache", tf.name, str(path)],
                 capture_output=True,
                 text=True,
                 timeout=60,

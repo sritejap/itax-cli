@@ -54,7 +54,7 @@ CANONICAL_CSV_HEADERS = [
 
 
 def parse_generic_csv(path_str: str) -> StatementBundle:
-    """Parse canonical ftax CSV (see docs/CSV_FORMAT.md)."""
+    """Parse canonical itax CSV (see docs/CSV_FORMAT.md)."""
     path = Path(path_str)
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
@@ -263,7 +263,7 @@ OUTPUT_FILENAMES_TO_SKIP = {
 }
 
 
-def _is_ftax_output_dir(dir_path: Path) -> bool:
+def _is_itax_output_dir(dir_path: Path) -> bool:
     return (dir_path / "advance_tax_summary.json").exists() or (dir_path / "schedule_fa_payload.json").exists()
 
 
@@ -271,7 +271,7 @@ def _parse_directory(dir_path: Path, broker_hint: str = "auto", skip_dirs: Optio
     resolved_dir = dir_path.resolve()
     if skip_dirs and resolved_dir in skip_dirs:
         return StatementBundle()
-    if _is_ftax_output_dir(dir_path):
+    if _is_itax_output_dir(dir_path):
         return StatementBundle()
 
     entries = sorted(p for p in dir_path.iterdir() if not p.name.startswith("."))
@@ -336,8 +336,8 @@ def detect_and_parse(path_str: str, broker_hint: str = "auto", skip_dirs: Option
         return StatementBundle(
             source_files=[str(path)],
             warnings=[
-                f"Skipped PDF {path.name}: ftax is CSV-first (no PDF scraping). "
-                "Export CSV/XLSX from your broker, or convert the PDF to canonical ftax CSV (see docs/CSV_FORMAT.md)."
+                f"Skipped PDF {path.name}: itax is CSV-first (no PDF scraping). "
+                "Export CSV/XLSX from your broker, or convert the PDF to canonical itax CSV (see docs/CSV_FORMAT.md)."
             ],
         )
 
