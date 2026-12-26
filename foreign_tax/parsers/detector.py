@@ -14,51 +14,99 @@ from ..models import (
     StatementBundle,
     TradeEvent,
 )
-from ..readers.pdf_reader import extract_pdf_text
 from ..readers.xlsx_reader import read_xlsx_sheets
-from .ibkr import parse_ibkr_activity_csv, parse_ibkr_flex_xml, parse_ibkr_pdf_text
+from .ibkr import parse_ibkr_activity_csv, parse_ibkr_flex_xml
 from .indmoney import parse_indmoney_file
 from .morgan_stanley import (
-    enrich_morgan_stanley_from_pdfs,
     parse_morgan_stanley_bundle,
     parse_morgan_stanley_file,
 )
 from .utils import BROKER_DEFAULTS, clean_csv_text, parse_number, safe_date
 
 
+CANONICAL_CSV_HEADERS = [
+    "type",
+    "date",
+    "ticker",
+    "quantity",
+    "price",
+    "gross_amount",
+    "fees",
+    "withholding_tax",
+    "currency",
+    "account_id",
+    "broker",
+    "company_name",
+    "isin",
+    "lot_id",
+    "split_ratio",
+    "stc_hint",
+    "preferred_acq_date",
+    "close_price",
+    "as_of_date",
+    "opening_date",
+    "ownership_status",
+    "institution_name",
+    "institution_address",
+    "institution_zip",
+    "description",
+]
+
+
 def parse_generic_csv(path_str: str) -> StatementBundle:
-    """Parse normalized CSV with columns: type,date,ticker,quantity,price,gross_amount,fees,withholding_tax,currency,account_id,broker."""
+    """Parse canonical ftax CSV (see docs/CSV_FORMAT.md)."""
     path = Path(path_str)
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
     bundle = StatementBundle(source_files=[str(path)])
     seen_accts = {}
 
-    for row in reader:
+    valid_types = {
+        "DIVIDEND", "DIV",
+        "BUY", "SELL", "VEST", "ESPP_PURCHASE", "DRIP", "SELL_TO_COVER", "TRANSFER_IN", "SPLIT",
+        "HOLDING", "POSITION",
+        "CASH",
+    }
+
+    for row_num, row in enumerate(reader, start=2):
         norm = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+        if not any(norm.values()):
+            continue
         ev_type = norm.get("type", "").upper()
+        if ev_type not in valid_types:
+            bundle.warnings.append(f"{path.name} row {row_num}: skipped unknown type '{ev_type}'.")
+            continue
+
         ev_date = safe_date(norm.get("date", ""))
         ticker = norm.get("ticker", "").upper() or "FOREIGN_EQ"
         curr = (norm.get("currency") or "USD").upper()
         broker = (norm.get("broker") or "GENERIC").upper()
         acct_id = norm.get("account_id") or f"{broker}_ACCOUNT"
         comp = clean_csv_text(norm.get("company_name") or ticker)
+        isin = norm.get("isin", "").upper()
+        lot_id = norm.get("lot_id", "")
+        desc = norm.get("description", "")
 
         if (broker, acct_id) not in seen_accts:
             bmeta = BROKER_DEFAULTS.get(broker, BROKER_DEFAULTS["IBKR"])
+            own_raw = (norm.get("ownership_status") or "OWNER").upper()
+            own_status = own_raw if own_raw in ("OWNER", "BENEFICIAL_OWNER", "BENIFICIARY") else "OWNER"
             seen_accts[(broker, acct_id)] = BrokerAccount(
                 broker=broker,
                 account_id=acct_id,
-                institution_name=norm.get("institution_name") or bmeta["institution_name"],
-                institution_address=bmeta["institution_address"],
-                institution_zip=bmeta["institution_zip"],
+                institution_name=clean_csv_text(norm.get("institution_name") or bmeta["institution_name"]),
+                institution_address=clean_csv_text(norm.get("institution_address") or bmeta["institution_address"]),
+                institution_zip=clean_csv_text(norm.get("institution_zip") or bmeta["institution_zip"]),
                 country_name=bmeta["country_name"],
                 country_code=bmeta["country_code"],
+                opening_date=safe_date(norm.get("opening_date", "")) or "",
+                ownership_status=own_status,
                 base_currency=curr,
             )
 
         if ev_type in ("DIVIDEND", "DIV"):
             if not ev_date:
+                bundle.warnings.append(f"{path.name} row {row_num}: skipped {ev_type} with missing/invalid date.")
                 continue
             gross = abs(parse_number(norm.get("gross_amount", "0")))
             wht = abs(parse_number(norm.get("withholding_tax", "0")))
@@ -74,16 +122,61 @@ def parse_generic_csv(path_str: str) -> StatementBundle:
                         currency=curr,
                         broker=broker,
                         account_id=acct_id,
+                        isin=isin,
+                        description=desc,
                         source_file=path.name,
                     )
                 )
-        elif ev_type in ("BUY", "SELL", "VEST", "ESPP_PURCHASE", "DRIP"):
+        elif ev_type == "CASH":
             if not ev_date:
+                bundle.warnings.append(f"{path.name} row {row_num}: skipped CASH with missing/invalid date.")
+                continue
+            bal = parse_number(norm.get("gross_amount", "") or norm.get("price", "0"))
+            from ..models import CashBalancePoint
+            bundle.cash_points.append(
+                CashBalancePoint(
+                    date=ev_date,
+                    balance=bal,
+                    currency=curr,
+                    broker=broker,
+                    account_id=acct_id,
+                    label=desc or "Cash",
+                )
+            )
+        elif ev_type == "SPLIT":
+            if not ev_date:
+                bundle.warnings.append(f"{path.name} row {row_num}: skipped SPLIT with missing/invalid date.")
+                continue
+            ratio = parse_number(norm.get("split_ratio", "") or norm.get("quantity", "1"), 1.0)
+            if ratio > 0 and ratio != 1.0:
+                bundle.trades.append(
+                    TradeEvent(
+                        date=ev_date,
+                        trade_type="SPLIT",
+                        ticker=ticker,
+                        company_name=comp,
+                        quantity=abs(parse_number(norm.get("quantity", "0"))),
+                        price_per_unit=0.0,
+                        gross_amount=0.0,
+                        currency=curr,
+                        broker=broker,
+                        account_id=acct_id,
+                        isin=isin,
+                        split_ratio=ratio,
+                        description=desc,
+                        source_file=path.name,
+                    )
+                )
+        elif ev_type in ("BUY", "SELL", "VEST", "ESPP_PURCHASE", "DRIP", "SELL_TO_COVER", "TRANSFER_IN"):
+            if not ev_date:
+                bundle.warnings.append(f"{path.name} row {row_num}: skipped {ev_type} with missing/invalid date.")
                 continue
             qty = abs(parse_number(norm.get("quantity", "0")))
             price = abs(parse_number(norm.get("price", "0")))
             gross = abs(parse_number(norm.get("gross_amount", "0"))) or round(qty * price, 6)
             fees = abs(parse_number(norm.get("fees", "0")))
+            stc_hint = abs(parse_number(norm.get("stc_hint", "0")))
+            pref_acq = safe_date(norm.get("preferred_acq_date", "")) or ""
             if qty > 0:
                 bundle.trades.append(
                     TradeEvent(
@@ -98,7 +191,12 @@ def parse_generic_csv(path_str: str) -> StatementBundle:
                         currency=curr,
                         broker=broker,
                         account_id=acct_id,
-                        is_rsu_or_espp=ev_type in ("VEST", "ESPP_PURCHASE"),
+                        lot_id=lot_id,
+                        isin=isin,
+                        description=desc,
+                        is_rsu_or_espp=ev_type in ("VEST", "ESPP_PURCHASE", "SELL_TO_COVER"),
+                        preferred_acq_date=pref_acq,
+                        stc_hint=stc_hint,
                         source_file=path.name,
                     )
                 )
@@ -112,11 +210,16 @@ def parse_generic_csv(path_str: str) -> StatementBundle:
                         quantity=qty,
                         cost_basis=abs(parse_number(norm.get("gross_amount", "0"))),
                         cost_price=abs(parse_number(norm.get("price", "0"))),
+                        close_price=abs(parse_number(norm.get("close_price", "0"))),
                         currency=curr,
                         broker=broker,
                         account_id=acct_id,
                         acquisition_date=ev_date or "",
+                        as_of_date=safe_date(norm.get("as_of_date", "")) or "",
+                        isin=isin,
+                        lot_id=lot_id,
                         source_file=path.name,
+                        is_end_snapshot=bool(norm.get("as_of_date", "")),
                     )
                 )
 
@@ -191,7 +294,6 @@ def _parse_directory(dir_path: Path, broker_hint: str = "auto", skip_dirs: Optio
         return re.sub(r"\s*\(\d+\)$", "", stem).strip()
 
     bundles: List[StatementBundle] = []
-    companion_ms_pdfs: List[Path] = []
     for p in entries:
         if p.is_dir():
             bundles.append(_parse_directory(p, broker_hint=broker_hint, skip_dirs=skip_dirs))
@@ -202,16 +304,11 @@ def _parse_directory(dir_path: Path, broker_hint: str = "auto", skip_dirs: Optio
             if ext == ".zip" and _base_stem(p.stem) in dir_stems:
                 continue
             if ext == ".pdf" and _base_stem(p.stem) in structured_stems:
-                # Keep companion PDFs solely to enrich missing Long Shares cost basis if CSVs left them blank
-                companion_ms_pdfs.append(p)
                 continue
             if ext in (".csv", ".xlsx", ".xlsm", ".xml", ".zip", ".pdf", ".tsv"):
                 bundles.append(detect_and_parse(str(p), broker_hint=broker_hint, skip_dirs=skip_dirs))
 
-    merged = merge_bundles(bundles)
-    if companion_ms_pdfs:
-        enrich_morgan_stanley_from_pdfs(merged, companion_ms_pdfs)
-    return merged
+    return merge_bundles(bundles)
 
 
 def detect_and_parse(path_str: str, broker_hint: str = "auto", skip_dirs: Optional[set] = None) -> StatementBundle:
@@ -236,27 +333,12 @@ def detect_and_parse(path_str: str, broker_hint: str = "auto", skip_dirs: Option
         return parse_ibkr_flex_xml(str(path))
 
     if ext == ".pdf":
-        try:
-            text = extract_pdf_text(str(path))
-        except Exception as exc:
-            return StatementBundle(
-                source_files=[str(path)],
-                warnings=[f"Skipped unreadable/encrypted PDF {path.name}: {exc}"],
-            )
-        t_low = text[:4000].lower()
-        if any(k in t_low for k in ("term deposit interest certificate", "kotak mahindra bank", "savings account interest certificate")):
-            return StatementBundle(source_files=[str(path)])
-        if hint == "ibkr" or "interactive brokers" in t_low:
-            return parse_ibkr_pdf_text(text, path.name)
-        if hint in ("indmoney", "ind") or "indmoney" in t_low or "drivewealth" in t_low:
-            return parse_indmoney_file(str(path), pdf_text=text)
-        if hint in ("ms", "morgan_stanley", "etrade") or any(
-            k in t_low for k in ("morgan stanley", "stockplan", "shareworks", "e*trade", "etrade", "rsu releases", "sales - long shares")
-        ):
-            return parse_morgan_stanley_file(str(path), pdf_text=text)
         return StatementBundle(
             source_files=[str(path)],
-            warnings=[f"Skipped non-foreign-broker PDF {path.name} (did not match IBKR, Morgan Stanley, or INDmoney)."],
+            warnings=[
+                f"Skipped PDF {path.name}: ftax is CSV-first (no PDF scraping). "
+                "Export CSV/XLSX from your broker, or convert the PDF to canonical ftax CSV (see docs/CSV_FORMAT.md)."
+            ],
         )
 
     if ext in (".xlsx", ".xlsm"):
@@ -298,7 +380,7 @@ def detect_and_parse(path_str: str, broker_hint: str = "auto", skip_dirs: Option
 
     if first_lines:
         cols = [c.strip().lower() for c in first_lines[0].split(",")]
-        if {"type", "date", "ticker"}.issubset(set(cols)) and "broker" in cols:
+        if {"type", "date", "ticker"}.issubset(set(cols)):
             return parse_generic_csv(str(path))
 
     if any(k in head_low for k in ("indmoney", "drivewealth", "alpaca", "buy price (usd)", "sell price (usd)", "gross dividend (usd)")) or "indmoney" in fname_low:

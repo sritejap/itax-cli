@@ -66,11 +66,12 @@ cd foreign-tax-cli
 - `./ftax ttbr --sync` — Sync / query SBI TTBR exchange rates
 - `./ftax patch-itr ITR2_prefill.json --payload ./itr_output/schedule_fa_payload.json --out ITR2_ready.json --patch-os` — Standalone JSON patcher
 
-## Supported Statement Formats
-- **IBKR:** Activity Statement CSV, Flex Query XML, PDF (best-effort)
-- **Morgan Stanley:** StockPlan Connect / Shareworks (multi-CSV folder/`.zip` + companion PDF cost-basis enrichment), E*TRADE (`Gain & Loss`, `Transactions`, `Holdings`), PDF (best-effort)
+## Supported Statement Formats (CSV-First)
+- **Canonical `ftax` CSV (recommended for any broker or AI-converted PDF):** See [docs/CSV_FORMAT.md](docs/CSV_FORMAT.md) (supports `BUY`, `SELL`, `VEST`, `ESPP_PURCHASE`, `DRIP`, `SELL_TO_COVER`, `TRANSFER_IN`, `SPLIT`, `DIVIDEND`, `HOLDING`, `CASH`).
+- **IBKR:** Activity Statement CSV, Flex Query XML
+- **Morgan Stanley:** StockPlan Connect / Shareworks (CSV/XLSX/ZIP), E*TRADE (`Gain & Loss`, `Transactions`, `Holdings` CSV/XLSX)
 - **INDmoney:** US Stocks Excel (`.xlsx`) Tax Report (`Capital Gains`, `Dividends`, `Holdings`/`Schedule FA`) and CSV exports
-- **Generic Normalized CSV:** Columns `type,date,ticker,quantity,price,gross_amount,fees,withholding_tax,currency,account_id,broker`
+- **PDFs:** `ftax` intentionally skips PDF scraping — convert PDFs to the canonical CSV using [docs/CSV_FORMAT.md](docs/CSV_FORMAT.md) (or the included `.agents/skills/ftax-csv/SKILL.md` skill) so all tax & schedule calculations remain deterministic and auditable.
 
 ## Notes on Portal Upload
 - **File Form 67 first**, before submitting your ITR, to claim Foreign Tax Credit under Rule 128.

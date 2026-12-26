@@ -252,9 +252,8 @@ class TestParsersAndReaders(unittest.TestCase):
             txt = extract_pdf_text(str(p))
             self.assertIn("Morgan Stanley StockPlan Connect", txt)
             b = detect_and_parse(str(p))
-            self.assertEqual(len(b.dividends), 1)
-            self.assertAlmostEqual(b.dividends[0].gross_amount, 20.0)
-            self.assertAlmostEqual(b.dividends[0].withholding_tax, 5.0)
+            self.assertEqual(len(b.dividends), 0)
+            self.assertTrue(any("CSV_FORMAT.md" in w for w in b.warnings))
 
     def test_etrade_gain_loss_and_generic_csv(self):
         etrade_csv = (
@@ -387,6 +386,40 @@ class TestParsersAndReaders(unittest.TestCase):
         self.assertAlmostEqual(trades[0].price_per_unit, 186.30)
         self.assertEqual(trades[1].date, "2026-08-31")
         self.assertAlmostEqual(trades[1].fees, 0.86)
+
+    def test_canonical_csv_full_schema_and_pdf_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            csv_p = root / "canonical.csv"
+            csv_p.write_text(
+                "type,date,ticker,quantity,price,gross_amount,fees,withholding_tax,currency,account_id,broker,"
+                "company_name,isin,lot_id,split_ratio,stc_hint,preferred_acq_date,close_price,as_of_date,"
+                "opening_date,ownership_status,institution_name,institution_address,institution_zip,description\n"
+                "VEST,2023-08-18,TEAM,10,186.30,1863.00,0,0,USD,MS_999999,MORGAN_STANLEY,Atlassian Corporation,,LOT1,,2,,, ,2023-08-18,OWNER,Morgan Stanley,1585 Broadway NY,10036,RSU vest\n"
+                "SELL_TO_COVER,2023-08-20,TEAM,2,188.00,376.00,0,0,USD,MS_999999,MORGAN_STANLEY,,,, ,0,2023-08-18,,,,,,,,STC\n"
+                "SELL,2026-08-31,TEAM,4,195.00,780.00,0.50,0,USD,MS_999999,MORGAN_STANLEY,,,LOT1,,,,,,,,,,,Long sale\n"
+                "SPLIT,2026-06-01,NVDA,0,0,0,0,0,USD,U0000001,IBKR,,,,10,,,,,,,,,,10 for 1 split\n"
+                "DIVIDEND,2026-09-10,MSFT,0,0,10.00,0,2.50,USD,U0000001,IBKR,,,,,,,,,,,,,Div\n"
+                "HOLDING,2025-01-15,AAPL,5,180.00,900.00,0,0,USD,U0000001,IBKR,,,,,,,230.00,2026-12-31,,,,,,Snap\n"
+                "CASH,2026-12-31,USD,0,0,250.50,0,0,USD,U0000001,IBKR,,,,,,,,,,,,,End cash\n"
+                "BOGUS,2026-12-31,AAPL,1,100,100,0,0,USD,U0000001,IBKR,,,,,,,,,,,,,Bad row\n",
+                encoding="utf-8",
+            )
+            b = detect_and_parse(str(csv_p))
+            self.assertEqual(len(b.dividends), 1)
+            self.assertAlmostEqual(b.dividends[0].withholding_tax, 2.50)
+            self.assertEqual(len(b.trades), 4)
+            self.assertEqual(len(b.holdings), 1)
+            self.assertTrue(b.holdings[0].is_end_snapshot)
+            self.assertEqual(len(b.cash_points), 1)
+            self.assertAlmostEqual(b.cash_points[0].balance, 250.50)
+            self.assertTrue(any("BOGUS" in w for w in b.warnings))
+
+            pdf_p = root / "statement.pdf"
+            build_minimal_pdf(pdf_p, ["Some broker PDF"])
+            b_pdf = detect_and_parse(str(pdf_p))
+            self.assertEqual(len(b_pdf.trades), 0)
+            self.assertTrue(any("CSV_FORMAT.md" in w for w in b_pdf.warnings))
 
 
 if __name__ == "__main__":
