@@ -3,6 +3,8 @@
 `ftax` is **CSV-first**: it does **not** scrape PDFs directly.
 If a broker only gives you a PDF (or has an unsupported export layout), convert it into this single CSV format (manually or with AI), then pass the `.csv` directly to `ftax itr` or `ftax advance-tax`.
 
+Starter sample template: [`docs/templates/ftax_template.csv`](templates/ftax_template.csv) (synthetic example rows covering every event type).
+
 ## Columns
 
 ### Required (most rows)

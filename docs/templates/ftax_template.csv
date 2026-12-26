@@ -1,0 +1,9 @@
+type,date,ticker,quantity,price,gross_amount,fees,withholding_tax,currency,account_id,broker,company_name,isin,lot_id,split_ratio,stc_hint,preferred_acq_date,close_price,as_of_date,opening_date,ownership_status,institution_name,institution_address,institution_zip,description
+BUY,2024-01-15,AAPL,10,185.00,1850.00,1.00,0,USD,ACCT_001,GENERIC,Apple Inc,US0378331005,LOT_AAPL_1,,,,,,2024-01-01,OWNER,Example Broker LLC,100 Main Street New York NY,10001,Sample stock buy
+VEST,2023-08-18,MSFT,10,320.00,3200.00,0,0,USD,ACCT_002,GENERIC,Microsoft Corporation,US5949181045,LOT_MSFT_1,,3,,,,2023-01-01,OWNER,Example StockPlan LLC,200 Park Avenue New York NY,10166,Sample RSU vest
+SELL_TO_COVER,2023-08-20,MSFT,3,322.00,966.00,0,0,USD,ACCT_002,GENERIC,Microsoft Corporation,US5949181045,,,,2023-08-18,,,,,,,,Sample sell-to-cover
+SELL,2026-08-31,AAPL,4,230.00,920.00,0.50,0,USD,ACCT_001,GENERIC,Apple Inc,US0378331005,LOT_AAPL_1,,,,,,,,,,,Sample stock sale
+SPLIT,2026-06-01,NVDA,0,0,0,0,0,USD,ACCT_001,GENERIC,NVIDIA Corporation,US67066G1040,,10,,,,,,,,,,Sample 10-for-1 split
+DIVIDEND,2026-09-10,MSFT,0,0,15.00,0,3.75,USD,ACCT_001,GENERIC,Microsoft Corporation,US5949181045,,,,,,,,,,,,Sample dividend with WHT
+HOLDING,2023-08-18,MSFT,7,320.00,2240.00,0,0,USD,ACCT_002,GENERIC,Microsoft Corporation,US5949181045,,,,,415.00,2026-12-31,,,,,,Sample year-end holding
+CASH,2026-12-31,USD,0,0,500.00,0,0,USD,ACCT_001,GENERIC,,,,,,,,,,,,,,Sample year-end cash balance
