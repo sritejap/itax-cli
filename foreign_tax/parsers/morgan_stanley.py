@@ -13,6 +13,7 @@ from ..models import (
     StatementBundle,
     TradeEvent,
 )
+from ..readers.pdf_reader import extract_pdf_text
 from ..readers.xlsx_reader import read_xlsx_sheets
 from .ibkr import _match_wht_to_dividends
 from .utils import (
@@ -429,7 +430,11 @@ def _csv_rows(text: str) -> List[List[str]]:
     return [[c.strip() for c in r] for r in csv.reader(io.StringIO(text))]
 
 
-def parse_morgan_stanley_bundle(csv_items: List[Tuple[str, str]], source_label: str) -> StatementBundle:
+def parse_morgan_stanley_bundle(
+    csv_items: List[Tuple[str, str]],
+    source_label: str,
+    companion_pdfs: Optional[List[Tuple[str, str]]] = None,
+) -> StatementBundle:
     """Parse a multi-CSV Morgan Stanley / Shareworks Account Report bundle (zip or directory)."""
     bundle = StatementBundle(source_files=[source_label])
     by_name = {Path(fn).name.lower(): (fn, _csv_rows(txt)) for fn, txt in csv_items}
@@ -749,8 +754,72 @@ def parse_morgan_stanley_bundle(csv_items: List[Tuple[str, str]], source_label: 
                 default_ticker=ticker,
             )
 
+    if companion_pdfs:
+        _enrich_long_shares_from_pdf_texts(bundle, companion_pdfs)
+
     bundle.accounts.append(_make_ms_account(account_id, variant="MORGAN_STANLEY"))
     return bundle
+
+
+def _enrich_long_shares_from_pdf_texts(bundle: StatementBundle, pdf_texts: List[Tuple[str, str]]) -> int:
+    """Backfill blank Shareworks `Sales - Long Shares.csv` cost basis from companion PDF statement(s)."""
+    unmatched_refs = {
+        t.lot_id.replace("UNMATCHED_LONG_", "")
+        for t in bundle.trades
+        if t.lot_id.startswith("UNMATCHED_LONG_WRCE")
+    }
+    if not unmatched_refs:
+        return 0
+
+    enriched_by_ref: Dict[str, List[TradeEvent]] = {}
+    for src_name, pdf_txt in pdf_texts:
+        _, _, pdf_trades = parse_shareworks_pdf_long_shares(pdf_txt, src_name)
+        for pt in pdf_trades:
+            if pt.lot_id.startswith("MS_LONG_WRCE"):
+                ref = pt.lot_id.replace("MS_LONG_", "")
+                enriched_by_ref.setdefault(ref, []).append(pt)
+
+    if not enriched_by_ref:
+        return 0
+
+    replaced = 0
+    new_trades: List[TradeEvent] = []
+    for t in bundle.trades:
+        if t.lot_id.startswith("UNMATCHED_LONG_"):
+            ref = t.lot_id.replace("UNMATCHED_LONG_", "")
+            if ref in enriched_by_ref:
+                new_trades.extend(enriched_by_ref.pop(ref))
+                replaced += 1
+                continue
+        new_trades.append(t)
+
+    if replaced > 0:
+        bundle.trades = sorted(
+            new_trades,
+            key=lambda tr: (
+                tr.date,
+                0 if tr.trade_type in ("BUY", "VEST", "ESPP_PURCHASE", "DRIP", "TRANSFER_IN", "SPLIT") else 1,
+                tr.ticker,
+            ),
+        )
+        bundle.warnings = [w for w in bundle.warnings if "Sales - Long Shares.csv" not in w]
+    return replaced
+
+
+def enrich_morgan_stanley_from_pdfs(bundle: StatementBundle, pdf_paths: List[Path]) -> int:
+    """Extract companion Shareworks PDFs and backfill any missing Long Shares cost basis inside morgan_stanley.py."""
+    has_unmatched = any(t.lot_id.startswith("UNMATCHED_LONG_WRCE") for t in bundle.trades)
+    if not has_unmatched or not pdf_paths:
+        return 0
+    pdf_texts: List[Tuple[str, str]] = []
+    for pdf_p in sorted(pdf_paths):
+        try:
+            pdf_texts.append((pdf_p.name, extract_pdf_text(str(pdf_p))))
+        except Exception as exc:
+            bundle.warnings.append(
+                f"Could not read companion Shareworks PDF {pdf_p.name} for cost-basis enrichment: {exc}"
+            )
+    return _enrich_long_shares_from_pdf_texts(bundle, pdf_texts)
 
 
 def parse_morgan_stanley_file(path_str: str, pdf_text: Optional[str] = None) -> StatementBundle:

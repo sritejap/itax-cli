@@ -19,9 +19,9 @@ from ..readers.xlsx_reader import read_xlsx_sheets
 from .ibkr import parse_ibkr_activity_csv, parse_ibkr_flex_xml, parse_ibkr_pdf_text
 from .indmoney import parse_indmoney_file
 from .morgan_stanley import (
+    enrich_morgan_stanley_from_pdfs,
     parse_morgan_stanley_bundle,
     parse_morgan_stanley_file,
-    parse_shareworks_pdf_long_shares,
 )
 from .utils import BROKER_DEFAULTS, clean_csv_text, parse_number, safe_date
 
@@ -209,49 +209,8 @@ def _parse_directory(dir_path: Path, broker_hint: str = "auto", skip_dirs: Optio
                 bundles.append(detect_and_parse(str(p), broker_hint=broker_hint, skip_dirs=skip_dirs))
 
     merged = merge_bundles(bundles)
-
-    # Enrich any UNMATCHED_LONG_<WRCE...> sales from companion Shareworks PDFs (e.g. "Account Report ... (1).pdf")
     if companion_ms_pdfs:
-        unmatched_refs = {
-            t.lot_id.replace("UNMATCHED_LONG_", ""): t
-            for t in merged.trades
-            if t.lot_id.startswith("UNMATCHED_LONG_WRCE")
-        }
-        if unmatched_refs:
-            enriched_by_ref = {}
-            for pdf_p in sorted(companion_ms_pdfs):
-                try:
-                    pdf_txt = extract_pdf_text(str(pdf_p))
-                    _, _, pdf_trades = parse_shareworks_pdf_long_shares(pdf_txt, pdf_p.name)
-                    for pt in pdf_trades:
-                        if pt.lot_id.startswith("MS_LONG_WRCE"):
-                            ref = pt.lot_id.replace("MS_LONG_", "")
-                            enriched_by_ref.setdefault(ref, []).append(pt)
-                except Exception as exc:
-                    merged.warnings.append(
-                        f"Could not read companion Shareworks PDF {pdf_p.name} for cost-basis enrichment: {exc}"
-                    )
-                    continue
-
-            replaced_count = 0
-            new_trades = []
-            for t in merged.trades:
-                if t.lot_id.startswith("UNMATCHED_LONG_"):
-                    ref = t.lot_id.replace("UNMATCHED_LONG_", "")
-                    if ref in enriched_by_ref:
-                        new_trades.extend(enriched_by_ref.pop(ref))
-                        replaced_count += 1
-                        continue
-                new_trades.append(t)
-            if replaced_count > 0:
-                merged.trades = sorted(
-                    new_trades,
-                    key=lambda tr: (tr.date, 0 if tr.trade_type in ("BUY", "VEST", "ESPP_PURCHASE", "DRIP", "TRANSFER_IN", "SPLIT") else 1, tr.ticker),
-                )
-                merged.warnings = [
-                    w for w in merged.warnings
-                    if "Sales - Long Shares.csv" not in w
-                ]
+        enrich_morgan_stanley_from_pdfs(merged, companion_ms_pdfs)
     return merged
 
 
