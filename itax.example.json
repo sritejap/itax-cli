@@ -1,0 +1,12 @@
+{
+  "files": ["./statements"],
+  "fy": "2026-27",
+  "cy": 2026,
+  "regime": "new",
+  "slab": 30,
+  "surcharge": 0,
+  "advance_paid": 0,
+  "exclude_sell_to_cover": true,
+  "exclude_unvested": false,
+  "tin": ""
+}

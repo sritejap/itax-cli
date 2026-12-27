@@ -2,6 +2,8 @@
 
 import calendar
 import datetime
+import json
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .models import (
@@ -80,11 +82,33 @@ def add_months(d: datetime.date, months: int) -> datetime.date:
     return datetime.date(y, m, min(d.day, last_day))
 
 
-def is_long_term_foreign_equity(buy_date_str: str, sell_date_str: str) -> bool:
-    """Foreign shares (not listed in India) are LTCG if held > 24 months."""
+DEFAULT_TAX_RULES_PATH = Path(__file__).resolve().parent / "tax_rules.json"
+
+
+def load_tax_rules(fy: str, rules_path: Optional[str] = None) -> dict:
+    """Load FY tax-law parameters (slabs, surcharge, cess, LTCG rate) from tax_rules.json."""
+    src = Path(rules_path) if rules_path else DEFAULT_TAX_RULES_PATH
+    data = json.loads(src.read_text(encoding="utf-8"))
+    years = data.get("years", {})
+    fy_key = fy.strip()
+    if fy_key in years:
+        return years[fy_key]
+    y = parse_fy_start_year(fy_key)
+    norm_key = f"{y}-{str(y + 1)[-2:]}"
+    if norm_key in years:
+        return years[norm_key]
+    # Pick closest earlier configured FY, or fall back to default_fy
+    earlier = sorted(k for k in years.keys() if parse_fy_start_year(k) <= y)
+    if earlier:
+        return years[earlier[-1]]
+    return years[data.get("default_fy", sorted(years.keys())[-1])]
+
+
+def is_long_term_foreign_equity(buy_date_str: str, sell_date_str: str, holding_months: int = 24) -> bool:
+    """Foreign shares (not listed in India) are LTCG if held > holding_months (default 24)."""
     b = datetime.date.fromisoformat(normalize_date(buy_date_str))
     s = datetime.date.fromisoformat(normalize_date(sell_date_str))
-    return s > add_months(b, 24)
+    return s > add_months(b, holding_months)
 
 
 def convert_dividends_to_inr(
@@ -313,82 +337,36 @@ def compute_fifo_capital_gains(
     return realized, warnings
 
 
-def _slab_tax_new_2025_2026(normal_income: float) -> float:
-    """New Tax Regime slabs (FY 2025-26 & Tax Year 2026-27): 0-4L:0, 4-8L:5%, 8-12L:10%, 12-16L:15%, 16-20L:20%, 20-24L:25%, >24L:30%."""
+def _compute_slab_tax(normal_income: float, regime_rules: dict) -> float:
+    """Compute progressive slab tax and Sec 87A rebate from tax_rules.json."""
     inc = max(0.0, normal_income)
-    slabs = [
-        (400_000, 0.0),
-        (400_000, 0.05),
-        (400_000, 0.10),
-        (400_000, 0.15),
-        (400_000, 0.20),
-        (400_000, 0.25),
-        (float("inf"), 0.30),
-    ]
     tax = 0.0
     rem = inc
-    for width, rate in slabs:
-        chunk = min(rem, width)
+    for bracket in regime_rules.get("slabs", []):
+        width = bracket.get("width")
+        rate = float(bracket.get("rate", 0.0))
+        chunk = rem if width is None else min(rem, float(width))
         tax += chunk * rate
         rem -= chunk
         if rem <= 0:
             break
-    # Sec 87A rebate up to 12,00,000 normal income (with marginal relief just above 12L)
-    if inc <= 1_200_000:
+    limit = float(regime_rules.get("rebate_87a_limit", 0.0))
+    if limit > 0 and inc <= limit:
         return 0.0
-    excess = inc - 1_200_000
-    if tax > excess:
-        tax = excess
+    if limit > 0 and regime_rules.get("rebate_87a_marginal_relief", False):
+        excess = inc - limit
+        if tax > excess:
+            tax = excess
     return tax
 
 
-def _slab_tax_new_2024(normal_income: float) -> float:
-    """New Tax Regime slabs for FY 2024-25."""
-    inc = max(0.0, normal_income)
-    slabs = [
-        (300_000, 0.0),
-        (400_000, 0.05),
-        (300_000, 0.10),
-        (200_000, 0.15),
-        (300_000, 0.20),
-        (float("inf"), 0.30),
-    ]
-    tax = 0.0
-    rem = inc
-    for width, rate in slabs:
-        chunk = min(rem, width)
-        tax += chunk * rate
-        rem -= chunk
-        if rem <= 0:
-            break
-    if inc <= 700_000:
-        return 0.0
-    excess = inc - 700_000
-    if tax > excess:
-        tax = excess
-    return tax
-
-
-def _slab_tax_old(normal_income: float) -> float:
-    """Old Tax Regime slabs (<60 yrs)."""
-    inc = max(0.0, normal_income)
-    slabs = [
-        (250_000, 0.0),
-        (250_000, 0.05),
-        (500_000, 0.20),
-        (float("inf"), 0.30),
-    ]
-    tax = 0.0
-    rem = inc
-    for width, rate in slabs:
-        chunk = min(rem, width)
-        tax += chunk * rate
-        rem -= chunk
-        if rem <= 0:
-            break
-    if inc <= 500_000:
-        return 0.0
-    return tax
+def _lookup_surcharge_rate(total_income: float, regime_rules: dict) -> float:
+    """Return applicable surcharge rate from configured brackets."""
+    for bracket in regime_rules.get("surcharge_brackets", []):
+        max_inc = bracket.get("max_income")
+        if max_inc is None or total_income <= float(max_inc):
+            return float(bracket.get("rate", 0.0))
+    return 0.0
 
 
 def _compute_tax_components(
@@ -396,39 +374,25 @@ def _compute_tax_components(
     ltcg_income: float,
     fy: str,
     regime: str,
+    rules: Optional[dict] = None,
 ) -> Tuple[float, float, float, float, float]:
-    """Return (slab_tax, ltcg_tax, surcharge, cess, total_tax)."""
-    y = parse_fy_start_year(fy)
-    if regime.lower() == "old":
-        slab_tax = _slab_tax_old(normal_income)
-    elif y <= 2024:
-        slab_tax = _slab_tax_new_2024(normal_income)
-    else:
-        slab_tax = _slab_tax_new_2025_2026(normal_income)
+    """Return (slab_tax, ltcg_tax, surcharge, cess, total_tax) using tax_rules.json."""
+    cfg = rules or load_tax_rules(fy)
+    reg_key = regime.lower() if regime.lower() in cfg.get("regimes", {}) else "new"
+    reg_rules = cfg["regimes"][reg_key]
 
-    # Foreign LTCG (unlisted in India) taxed at 12.5% post July 23, 2024 (no 1.25L 112A exemption)
-    ltcg_tax = max(0.0, ltcg_income) * 0.125
+    slab_tax = _compute_slab_tax(normal_income, reg_rules)
+    ltcg_rate = float(cfg.get("foreign_ltcg_rate", 0.125))
+    ltcg_cap = float(cfg.get("ltcg_surcharge_cap", 0.15))
+    cess_rate = float(cfg.get("cess_rate", 0.04))
 
+    ltcg_tax = max(0.0, ltcg_income) * ltcg_rate
     total_income = max(0.0, normal_income) + max(0.0, ltcg_income)
-    # Surcharge brackets (New regime caps max surcharge at 25%; LTCG surcharge capped at 15%)
-    if total_income <= 5_000_000:
-        s_normal_rate = 0.0
-        s_ltcg_rate = 0.0
-    elif total_income <= 10_000_000:
-        s_normal_rate = 0.10
-        s_ltcg_rate = 0.10
-    elif total_income <= 20_000_000:
-        s_normal_rate = 0.15
-        s_ltcg_rate = 0.15
-    elif total_income <= 50_000_000:
-        s_normal_rate = 0.25
-        s_ltcg_rate = 0.15
-    else:
-        s_normal_rate = 0.25 if regime.lower() == "new" else 0.37
-        s_ltcg_rate = 0.15
+    s_normal_rate = _lookup_surcharge_rate(total_income, reg_rules)
+    s_ltcg_rate = min(ltcg_cap, s_normal_rate)
 
     surcharge = slab_tax * s_normal_rate + ltcg_tax * s_ltcg_rate
-    cess = (slab_tax + ltcg_tax + surcharge) * 0.04
+    cess = (slab_tax + ltcg_tax + surcharge) * cess_rate
     total = slab_tax + ltcg_tax + surcharge + cess
     return round(slab_tax, 2), round(ltcg_tax, 2), round(surcharge, 2), round(cess, 2), round(total, 2)
 
@@ -445,8 +409,14 @@ def compute_advance_tax(
     surcharge_pct: float = 0.0,
     as_of_date: Optional[str] = None,
     domestic_interest_inr: float = 0.0,
+    rules_path: Optional[str] = None,
 ) -> TaxSummary:
     """Compute Indian tax, Form 67 FTC, and Sec 234C advance tax installments for the FY."""
+    rules = load_tax_rules(fy, rules_path=rules_path)
+    ltcg_rate = float(rules.get("foreign_ltcg_rate", 0.125))
+    ltcg_cap = float(rules.get("ltcg_surcharge_cap", 0.15))
+    cess_rate = float(rules.get("cess_rate", 0.04))
+    adv_threshold = float(rules.get("advance_tax_threshold_inr", 10_000.0))
     y = parse_fy_start_year(fy)
     div_gross = round(sum(d.gross_inr for d in dividends), 2)
     div_wht = round(sum(d.wht_inr for d in dividends), 2)
@@ -496,15 +466,14 @@ def compute_advance_tax(
     dom_interest_tax = 0.0
 
     if marginal_slab_pct is not None and base_other_income_inr == 0.0:
-        # Standalone foreign-only mode using marginal slab % and surcharge % (LTCG surcharge capped at 15%)
+        # Standalone foreign-only mode using configured/passed slab %, surcharge %, LTCG rate & cess
         s_norm = max(0.0, surcharge_pct) / 100.0
-        s_ltcg = min(0.15, s_norm)
-        eff_slab_rate = (marginal_slab_pct / 100.0) * (1.0 + s_norm) * 1.04
-        eff_ltcg_rate = 0.125 * (1.0 + s_ltcg) * 1.04
+        s_ltcg = min(ltcg_cap, s_norm)
+        eff_slab_rate = (marginal_slab_pct / 100.0) * (1.0 + s_norm) * (1.0 + cess_rate)
         slab_tax = round(foreign_normal_inc * (marginal_slab_pct / 100.0), 2)
-        ltcg_tax = round(taxable_ltcg * 0.125, 2)
+        ltcg_tax = round(taxable_ltcg * ltcg_rate, 2)
         surcharge = round(slab_tax * s_norm + ltcg_tax * s_ltcg, 2)
-        cess = round((slab_tax + ltcg_tax + surcharge) * 0.04, 2)
+        cess = round((slab_tax + ltcg_tax + surcharge) * cess_rate, 2)
         gross_total_tax = round(slab_tax + ltcg_tax + surcharge + cess, 2)
         incremental_foreign_tax = gross_total_tax
         # Attribute Indian tax accurately per head so FSI OS + FSI CG == gross_total_tax
@@ -518,15 +487,17 @@ def compute_advance_tax(
             )
         notes.append(
             f"Foreign-only advance tax computed using {marginal_slab_pct:.1f}% slab on dividends/STCG, "
-            f"12.5% on LTCG, {surcharge_pct:.0f}% surcharge (LTCG capped at 15%), and 4% cess."
+            f"{ltcg_rate * 100:.1f}% on LTCG, {surcharge_pct:.0f}% surcharge (LTCG capped at {ltcg_cap * 100:.0f}%), "
+            f"and {cess_rate * 100:.0f}% cess."
         )
     else:
-        _, _, _, _, base_tax_only = _compute_tax_components(base_other_income_inr, 0.0, fy, regime)
+        _, _, _, _, base_tax_only = _compute_tax_components(base_other_income_inr, 0.0, fy, regime, rules=rules)
         slab_tax, ltcg_tax, surcharge, cess, gross_total_tax = _compute_tax_components(
             base_other_income_inr + foreign_normal_inc,
             taxable_ltcg,
             fy,
             regime,
+            rules=rules,
         )
         incremental_foreign_tax = round(max(0.0, gross_total_tax - base_tax_only), 2)
         avg_indian_rate = (gross_total_tax / total_taxable_income) if total_taxable_income > 0 else 0.0
@@ -538,6 +509,7 @@ def compute_advance_tax(
                 taxable_ltcg,
                 fy,
                 regime,
+                rules=rules,
             )
             dom_interest_tax = round(max(0.0, with_int_tax - gross_total_tax), 2)
         if base_other_income_inr == 0.0:
@@ -550,10 +522,10 @@ def compute_advance_tax(
     ftc_allowed = round(min(div_wht, indian_tax_on_div), 2)
     net_tax_after_ftc = round(max(0.0, gross_total_tax - ftc_allowed), 2)
     net_liability = round(max(0.0, net_tax_after_ftc - tds_already_deducted_inr + dom_interest_tax), 2)
-    adv_applicable = net_liability >= 10_000.0
+    adv_applicable = net_liability >= adv_threshold
 
     # Regular tax (non-dividend/non-CG base income tax after TDS)
-    _, _, _, _, base_gross_tax = _compute_tax_components(base_other_income_inr, 0.0, fy, regime) if (
+    _, _, _, _, base_gross_tax = _compute_tax_components(base_other_income_inr, 0.0, fy, regime, rules=rules) if (
         marginal_slab_pct is None or base_other_income_inr > 0
     ) else (0.0, 0.0, 0.0, 0.0, 0.0)
     regular_net_tax = max(0.0, base_gross_tax - tds_already_deducted_inr)
@@ -588,12 +560,12 @@ def compute_advance_tax(
 
         if marginal_slab_pct is not None and base_other_income_inr == 0.0:
             s_norm = max(0.0, surcharge_pct) / 100.0
-            s_ltcg = min(0.15, s_norm)
-            eff_slab_rate = (marginal_slab_pct / 100.0) * (1.0 + s_norm) * 1.04
+            s_ltcg = min(ltcg_cap, s_norm)
+            eff_slab_rate = (marginal_slab_pct / 100.0) * (1.0 + s_norm) * (1.0 + cess_rate)
             c_slab = (cum_div + c_stcg) * (marginal_slab_pct / 100.0)
-            c_lt = c_ltcg * 0.125
+            c_lt = c_ltcg * ltcg_rate
             c_sur = c_slab * s_norm + c_lt * s_ltcg
-            c_tot = (c_slab + c_lt + c_sur) * 1.04
+            c_tot = (c_slab + c_lt + c_sur) * (1.0 + cess_rate)
             c_ftc = min(cum_wht, cum_div * eff_slab_rate)
             cum_foreign_tax_net = round(max(0.0, c_tot - c_ftc), 2)
         else:
@@ -602,6 +574,7 @@ def compute_advance_tax(
                 c_ltcg,
                 fy,
                 regime,
+                rules=rules,
             )
             c_tot_inc = base_other_income_inr + cum_div + c_stcg + c_ltcg
             c_avg = (c_tot / c_tot_inc) if c_tot_inc > 0 else 0.0

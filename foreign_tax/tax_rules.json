@@ -1,0 +1,143 @@
+{
+  "_comment": "Indian Income Tax law defaults keyed by Financial Year. Update this file when a Union Budget changes slabs, surcharge brackets, cess, or LTCG rates.",
+  "default_fy": "2026-27",
+  "years": {
+    "2024-25": {
+      "cess_rate": 0.04,
+      "advance_tax_threshold_inr": 10000,
+      "foreign_ltcg_rate": 0.125,
+      "foreign_ltcg_holding_months": 24,
+      "ltcg_surcharge_cap": 0.15,
+      "regimes": {
+        "new": {
+          "slabs": [
+            {"width": 300000, "rate": 0.0},
+            {"width": 400000, "rate": 0.05},
+            {"width": 300000, "rate": 0.10},
+            {"width": 200000, "rate": 0.15},
+            {"width": 300000, "rate": 0.20},
+            {"width": null, "rate": 0.30}
+          ],
+          "rebate_87a_limit": 700000,
+          "rebate_87a_marginal_relief": true,
+          "surcharge_brackets": [
+            {"max_income": 5000000, "rate": 0.0},
+            {"max_income": 10000000, "rate": 0.10},
+            {"max_income": 20000000, "rate": 0.15},
+            {"max_income": 50000000, "rate": 0.25},
+            {"max_income": null, "rate": 0.25}
+          ]
+        },
+        "old": {
+          "slabs": [
+            {"width": 250000, "rate": 0.0},
+            {"width": 250000, "rate": 0.05},
+            {"width": 500000, "rate": 0.20},
+            {"width": null, "rate": 0.30}
+          ],
+          "rebate_87a_limit": 500000,
+          "rebate_87a_marginal_relief": false,
+          "surcharge_brackets": [
+            {"max_income": 5000000, "rate": 0.0},
+            {"max_income": 10000000, "rate": 0.10},
+            {"max_income": 20000000, "rate": 0.15},
+            {"max_income": 50000000, "rate": 0.25},
+            {"max_income": null, "rate": 0.37}
+          ]
+        }
+      }
+    },
+    "2025-26": {
+      "cess_rate": 0.04,
+      "advance_tax_threshold_inr": 10000,
+      "foreign_ltcg_rate": 0.125,
+      "foreign_ltcg_holding_months": 24,
+      "ltcg_surcharge_cap": 0.15,
+      "regimes": {
+        "new": {
+          "slabs": [
+            {"width": 400000, "rate": 0.0},
+            {"width": 400000, "rate": 0.05},
+            {"width": 400000, "rate": 0.10},
+            {"width": 400000, "rate": 0.15},
+            {"width": 400000, "rate": 0.20},
+            {"width": 400000, "rate": 0.25},
+            {"width": null, "rate": 0.30}
+          ],
+          "rebate_87a_limit": 1200000,
+          "rebate_87a_marginal_relief": true,
+          "surcharge_brackets": [
+            {"max_income": 5000000, "rate": 0.0},
+            {"max_income": 10000000, "rate": 0.10},
+            {"max_income": 20000000, "rate": 0.15},
+            {"max_income": 50000000, "rate": 0.25},
+            {"max_income": null, "rate": 0.25}
+          ]
+        },
+        "old": {
+          "slabs": [
+            {"width": 250000, "rate": 0.0},
+            {"width": 250000, "rate": 0.05},
+            {"width": 500000, "rate": 0.20},
+            {"width": null, "rate": 0.30}
+          ],
+          "rebate_87a_limit": 500000,
+          "rebate_87a_marginal_relief": false,
+          "surcharge_brackets": [
+            {"max_income": 5000000, "rate": 0.0},
+            {"max_income": 10000000, "rate": 0.10},
+            {"max_income": 20000000, "rate": 0.15},
+            {"max_income": 50000000, "rate": 0.25},
+            {"max_income": null, "rate": 0.37}
+          ]
+        }
+      }
+    },
+    "2026-27": {
+      "cess_rate": 0.04,
+      "advance_tax_threshold_inr": 10000,
+      "foreign_ltcg_rate": 0.125,
+      "foreign_ltcg_holding_months": 24,
+      "ltcg_surcharge_cap": 0.15,
+      "regimes": {
+        "new": {
+          "slabs": [
+            {"width": 400000, "rate": 0.0},
+            {"width": 400000, "rate": 0.05},
+            {"width": 400000, "rate": 0.10},
+            {"width": 400000, "rate": 0.15},
+            {"width": 400000, "rate": 0.20},
+            {"width": 400000, "rate": 0.25},
+            {"width": null, "rate": 0.30}
+          ],
+          "rebate_87a_limit": 1200000,
+          "rebate_87a_marginal_relief": true,
+          "surcharge_brackets": [
+            {"max_income": 5000000, "rate": 0.0},
+            {"max_income": 10000000, "rate": 0.10},
+            {"max_income": 20000000, "rate": 0.15},
+            {"max_income": 50000000, "rate": 0.25},
+            {"max_income": null, "rate": 0.25}
+          ]
+        },
+        "old": {
+          "slabs": [
+            {"width": 250000, "rate": 0.0},
+            {"width": 250000, "rate": 0.05},
+            {"width": 500000, "rate": 0.20},
+            {"width": null, "rate": 0.30}
+          ],
+          "rebate_87a_limit": 500000,
+          "rebate_87a_marginal_relief": false,
+          "surcharge_brackets": [
+            {"max_income": 5000000, "rate": 0.0},
+            {"max_income": 10000000, "rate": 0.10},
+            {"max_income": 20000000, "rate": 0.15},
+            {"max_income": 50000000, "rate": 0.25},
+            {"max_income": null, "rate": 0.37}
+          ]
+        }
+      }
+    }
+  }
+}
