@@ -505,6 +505,28 @@ class TestTaxAndScheduleFA(unittest.TestCase):
             self.assertAlmostEqual(summary["advance_tax_already_paid_inr"], 2000.0)
             self.assertAlmostEqual(summary["surcharge_pct"], 15.0)
 
+    def test_tax_rules_json_loading_and_override(self):
+        from foreign_tax.tax_engine import load_tax_rules, _compute_tax_components
+        r24 = load_tax_rules("2024-25")
+        r26 = load_tax_rules("2026-27")
+        self.assertEqual(r24["regimes"]["new"]["rebate_87a_limit"], 700000)
+        self.assertEqual(r26["regimes"]["new"]["rebate_87a_limit"], 1200000)
+        # 12L normal income -> 0 tax under FY 2026-27 new regime rebate
+        _, _, _, _, t_new = _compute_tax_components(1_200_000, 0.0, "2026-27", "new")
+        self.assertEqual(t_new, 0.0)
+        # 1.2Cr normal + 10L LTCG under new regime -> LTCG surcharge capped at 15%
+        slab_t, ltcg_t, sur_t, _, _ = _compute_tax_components(12_000_000, 1_000_000, "2026-27", "new")
+        self.assertAlmostEqual(ltcg_t, 125_000.0)
+        self.assertAlmostEqual(sur_t, round(slab_t * 0.15 + ltcg_t * 0.15, 2))
+        # Custom rules_path override
+        with tempfile.TemporaryDirectory() as tmp:
+            custom_rules = Path(tmp) / "rules.json"
+            custom = json.loads((Path(__file__).resolve().parents[1] / "foreign_tax" / "tax_rules.json").read_text(encoding="utf-8"))
+            custom["years"]["2026-27"]["cess_rate"] = 0.05
+            custom_rules.write_text(json.dumps(custom), encoding="utf-8")
+            t_custom = compute_advance_tax([], [], fy="2026-27", marginal_slab_pct=30.0, rules_path=str(custom_rules))
+            self.assertTrue(any("5% cess" in n for n in t_custom.notes))
+
 
 if __name__ == "__main__":
     unittest.main()

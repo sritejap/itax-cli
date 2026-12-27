@@ -24,6 +24,8 @@ cd itax-cli
 ```
 
 ### 3. Optional: save your default flags once (`./itax.json`)
+See [itax.example.json](itax.example.json) for all personal profile options (gitignored as `./itax.json`). Indian tax-law parameters (slabs, Sec 87A rebate, surcharge brackets, LTCG rate, cess) live separately in [foreign_tax/tax_rules.json](foreign_tax/tax_rules.json).
+
 ```bash
 ./itax init /path/to/statements \
   --fy 2026-27 --slab 30 --surcharge 15 --advance-paid 30000 --tin YOUR_TIN
